@@ -110,7 +110,7 @@ def build_ui(recommender):
             recs_md = "\n".join(f"- 🎬 {r}" for r in result["recommendations"])
         else:
             recs_md = "_The model did not return a parseable recommendation list._"
-        return recs_md, result["answer"]
+        return recs_md, result["raw"]
 
     with gr.Blocks(title="FedTREK-LM Demo") as demo:
         gr.Markdown(
@@ -168,7 +168,7 @@ def build_ui(recommender):
                 run_btn = gr.Button("Get Recommendation", variant="primary")
                 recs_view = gr.Markdown(label="Recommendations")
                 with gr.Accordion("Full model response", open=False):
-                    raw_view = gr.Textbox(label="Model output", lines=6)
+                    raw_view = gr.Textbox(label="Model output", lines=10)
 
         selector.change(
             on_select,

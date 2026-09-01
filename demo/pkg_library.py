@@ -124,6 +124,13 @@ PKG_LIBRARY = {
             "Transformers (2007)",
         ],
     },
+    "custom": {
+        "name": "Custom",
+        "user_id": "107",
+        "description": "Start with an empty Personal Knowledge Graph.",
+        "liked": [],
+        "disliked": [],
+    },
 }
 
 

@@ -8,6 +8,7 @@ original codebase (``utils/models.py``) so the demo behaves identically to the
 evaluation pipeline described in the paper.
 """
 
+import json
 import re
 
 import torch
@@ -15,10 +16,10 @@ import torch
 from utils.models import load_peft_model, get_tokenizer
 from utils import constants as C
 
-MAX_NEW_TOKENS = 1024
+MAX_NEW_TOKENS = 4096
 
 
-def parse_recommendations(response):
+def parse_recommendations(response, excluded_titles=None):
     """Extracts the recommended titles from a dash-bulleted model response.
 
     Mirrors the recommendation extraction used during evaluation in ``test.py``.
@@ -29,8 +30,46 @@ def parse_recommendations(response):
     Returns:
         list[str]: The recommended titles, in order.
     """
-    recommendations = re.findall(r"(?<=\n-)([^\n]+)", response)
-    return [rec.strip() for rec in recommendations]
+    recommendations = re.findall(r"(?:^|\n)-([^\n]+)", response)
+    seen = {
+        " ".join(title.split()).casefold() for title in (excluded_titles or [])
+    }
+    filtered = []
+    for recommendation in recommendations:
+        recommendation = recommendation.strip()
+        normalized = " ".join(recommendation.split()).casefold()
+        if normalized not in seen:
+            seen.add(normalized)
+            filtered.append(recommendation)
+    return filtered
+
+
+def extract_kg_titles(system_prompt):
+    """Extract movie labels from the JSON-LD KG embedded in the prompt."""
+    start = system_prompt.find("{")
+    end = system_prompt.rfind("}")
+    if start == -1 or end <= start:
+        return []
+
+    try:
+        kg = json.loads(system_prompt[start : end + 1])
+    except json.JSONDecodeError:
+        return []
+
+    return [
+        entity["rdfs:label"]
+        for entity in kg.get("@graph", [])
+        if isinstance(entity.get("rdfs:label"), str)
+    ]
+
+
+def extract_thinking(response):
+    """Returns only the Qwen3 thinking block, without the final answer."""
+    start = response.find("<think>")
+    end = response.rfind("</think>")
+    if start == -1 or end < start:
+        return ""
+    return response[start + len("<think>") : end].strip()
 
 
 def strip_thinking(response):
@@ -63,7 +102,7 @@ class Recommender:
             max_new_tokens (int): Generation budget.
 
         Returns:
-            dict: ``{"raw", "answer", "recommendations"}``.
+            dict: ``{"raw", "thinking", "answer", "recommendations"}``.
         """
         if not user_request:
             user_request = C.REQUEST_STRING
@@ -87,9 +126,14 @@ class Recommender:
             skip_special_tokens=True,
         )[0]
 
+        thinking = extract_thinking(response)
         answer = strip_thinking(response)
+        recommendations = parse_recommendations(
+            answer, excluded_titles=extract_kg_titles(system_prompt)
+        )
         return {
             "raw": response,
+            "thinking": thinking,
             "answer": answer,
-            "recommendations": parse_recommendations(response),
+            "recommendations": recommendations,
         }
