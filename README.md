@@ -1,5 +1,9 @@
 # Personalized Knowledge Graph Completion Using Federated Large Language Models
 
+## Demo
+
+[![FedTREK-LM Demo](https://github.com/brains-group/fedv-kgqa-prototype/blob/main/FedTREK-LM-Demo.png)](https://www.youtube.com/watch?v=AiJojo7WpA0)
+
 ## Requirements
 
 The requirements.txt file contains a simple list of required libraries. The required dependencies will be handled by pip. Run the following to install the dependencies:
