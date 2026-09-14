@@ -2,7 +2,7 @@
 
 ## Demo
 
-[![FedTREK-LM Demo](https://github.com/brains-group/fedv-kgqa-prototype/blob/main/FedTREK-LM-Demo.png)](https://www.youtube.com/watch?v=AiJojo7WpA0)
+[![FedTREK-LM Demo](https://github.com/brains-group/fedv-kgqa-prototype/blob/main/FedTREK-LM-Demo.png)](https://youtu.be/qDb_ReKokKE)
 
 ## Requirements
 
