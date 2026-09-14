@@ -37,6 +37,227 @@ from demo.pkg_library import (
 )
 from demo.recommender import Recommender
 from utils import constants as C
+from utils.uri_helpers import get_movie_uri
+
+
+AUTOCOMPLETE_MOVIES = [
+    "Dune (2021)",
+    "Shrek (2001)",
+    "Shrek 2 (2004)",
+    "The Lord of the Rings: The Fellowship of the Ring (2001)",
+    "The Lord of the Rings: The Two Towers (2002)",
+    "The Lord of the Rings: The Return of the King (2003)",
+    "Star Wars (1977)",
+    "The Empire Strikes Back (1980)",
+    "The Silence of the Lambs (1991)",
+    "Pulp Fiction (1994)",
+    "The Lion King (1994)",
+    "Goodfellas (1990)",
+    "Jurassic Park (1993)",
+    "Titanic (1997)",
+    "The Truman Show (1998)",
+    "Gladiator (2000)",
+    "Amelie (2001)",
+    "Eternal Sunshine of the Spotless Mind (2004)",
+    "Pan's Labyrinth (2006)",
+    "Ratatouille (2007)",
+    "WALL-E (2008)",
+    "Avatar (2009)",
+    "The Social Network (2010)",
+    "The Grand Budapest Hotel (2014)",
+    "Whiplash (2014)",
+    "Inside Out (2015)",
+    "Moonlight (2016)",
+    "Parasite (2019)",
+    "Everything Everywhere All at Once (2022)",
+]
+
+
+def movie_autocomplete_options():
+    """Return unique title/URI pairs used by the movie-title autocomplete."""
+    titles = set(AUTOCOMPLETE_MOVIES)
+    for profile in PKG_LIBRARY.values():
+        titles.update(profile.get("liked", []))
+        titles.update(profile.get("disliked", []))
+    return [
+        {"title": title, "uri": str(get_movie_uri(title))}
+        for title in sorted(titles, key=str.casefold)
+    ]
+
+
+def movie_autocomplete_javascript():
+    """Build the client-side controller for the autocomplete menu."""
+    options = json.dumps(movie_autocomplete_options()).replace("</", "<\\/")
+    return f"""
+() => {{
+  const movies = {options};
+  const inputRoot = document.getElementById("movie-title-input");
+  const menu = document.getElementById("movie-autocomplete");
+  if (!inputRoot || !menu) return;
+
+  const input = inputRoot.querySelector("textarea, input");
+  if (!input) return;
+  let activeIndex = -1;
+  let matches = [];
+
+  const positionMenu = () => {{
+    if (menu.hidden) return;
+    // Measure the input itself, not the Column or HTML component wrappers.
+    const anchor = input.getBoundingClientRect();
+    const parent = menu.offsetParent;
+    if (!parent) return;
+    const origin = parent.getBoundingClientRect();
+    menu.style.top = `${{anchor.bottom - origin.top - parent.clientTop + parent.scrollTop}}px`;
+    menu.style.left = `${{anchor.left - origin.left - parent.clientLeft + parent.scrollLeft}}px`;
+    menu.style.width = `${{anchor.width}}px`;
+  }};
+
+  const closeMenu = () => {{
+    menu.hidden = true;
+    menu.replaceChildren();
+    activeIndex = -1;
+  }};
+
+  const choose = (movie) => {{
+    input.value = movie.title;
+    input.dispatchEvent(new Event("input", {{ bubbles: true }}));
+    input.dispatchEvent(new Event("change", {{ bubbles: true }}));
+    closeMenu();
+    input.focus();
+  }};
+
+  const setActive = (index) => {{
+    const items = menu.querySelectorAll(".movie-autocomplete-option");
+    items.forEach((item, itemIndex) =>
+      item.classList.toggle("active", itemIndex === index)
+    );
+    activeIndex = index;
+    if (items[index]) items[index].scrollIntoView({{ block: "nearest" }});
+  }};
+
+  const render = () => {{
+    const query = input.value.trim().toLocaleLowerCase();
+    if (!query) {{ closeMenu(); return; }}
+
+    matches = movies
+      .filter((movie) => movie.title.toLocaleLowerCase().includes(query))
+      .sort((a, b) => {{
+        const aStarts = a.title.toLocaleLowerCase().startsWith(query);
+        const bStarts = b.title.toLocaleLowerCase().startsWith(query);
+        return Number(bStarts) - Number(aStarts) || a.title.localeCompare(b.title);
+      }})
+      .slice(0, 8);
+    menu.replaceChildren();
+    activeIndex = -1;
+
+    for (const [index, movie] of matches.entries()) {{
+      const option = document.createElement("button");
+      option.type = "button";
+      option.className = "movie-autocomplete-option";
+      option.setAttribute("role", "option");
+      const title = document.createElement("span");
+      title.className = "movie-autocomplete-title";
+      title.textContent = movie.title;
+      const uri = document.createElement("span");
+      uri.className = "movie-autocomplete-uri";
+      uri.textContent = movie.uri;
+      option.append(title, uri);
+      option.addEventListener("mousedown", (event) => event.preventDefault());
+      option.addEventListener("click", () => choose(movie));
+      option.addEventListener("mousemove", () => setActive(index));
+      menu.append(option);
+    }}
+    menu.hidden = matches.length === 0;
+    positionMenu();
+  }};
+
+  const resizeObserver = new ResizeObserver(positionMenu);
+  resizeObserver.observe(inputRoot);
+  resizeObserver.observe(input);
+  window.addEventListener("resize", positionMenu);
+  input.setAttribute("autocomplete", "off");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-controls", "movie-autocomplete");
+  input.addEventListener("input", render);
+  input.addEventListener("focus", render);
+  input.addEventListener("keydown", (event) => {{
+    if (menu.hidden || !matches.length) return;
+    if (event.key === "ArrowDown") {{
+      event.preventDefault();
+      setActive((activeIndex + 1) % matches.length);
+    }} else if (event.key === "ArrowUp") {{
+      event.preventDefault();
+      setActive((activeIndex - 1 + matches.length) % matches.length);
+    }} else if (event.key === "Enter" && activeIndex >= 0) {{
+      event.preventDefault();
+      choose(matches[activeIndex]);
+    }} else if (event.key === "Escape") {{
+      closeMenu();
+    }}
+  }});
+  input.addEventListener("blur", () => window.setTimeout(closeMenu, 100));
+}}
+"""
+
+
+AUTOCOMPLETE_CSS = """
+#movie-autocomplete-field {
+  position: relative;
+  z-index: 100;
+  overflow: visible !important;
+}
+#movie-autocomplete-host {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  min-height: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+}
+#movie-autocomplete {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0 !important;
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--border-color-primary);
+  border-radius: 0 0 8px 8px;
+  background: var(--background-fill-primary);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, .14);
+}
+#movie-autocomplete[hidden] { display: none; }
+.movie-autocomplete-option {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border-color-primary);
+  border-radius: 0;
+  background: transparent;
+  color: var(--body-text-color);
+  text-align: left;
+  cursor: pointer;
+}
+.movie-autocomplete-option:last-child { border-bottom: 0; }
+.movie-autocomplete-option:hover,
+.movie-autocomplete-option.active { background: var(--background-fill-secondary); }
+.movie-autocomplete-title { font-weight: 600; }
+.movie-autocomplete-uri {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--body-text-color-subdued);
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+"""
 
 
 def format_pkg_markdown(profile):
@@ -112,7 +333,11 @@ def build_ui(recommender):
             recs_md = "_The model did not return a parseable recommendation list._"
         return recs_md, result["raw"]
 
-    with gr.Blocks(title="FedTREK-LM Demo") as demo:
+    with gr.Blocks(
+        title="FedTREK-LM Demo",
+        css=AUTOCOMPLETE_CSS,
+        js=movie_autocomplete_javascript(),
+    ) as demo:
         gr.Markdown(
             "# FedTREK-LM: Personalized Movie Recommendations over Personal "
             "Knowledge Graphs\n"
@@ -147,9 +372,17 @@ def build_ui(recommender):
                         "user interacts, then re-run to see how the recommendation "
                         "changes."
                     )
-                    movie_box = gr.Textbox(
-                        label="Movie title (e.g., Dune (2021))", lines=1
-                    )
+                    with gr.Column(elem_id="movie-autocomplete-field"):
+                        movie_box = gr.Textbox(
+                            label="Movie title (e.g., Dune (2021))",
+                            lines=1,
+                            elem_id="movie-title-input",
+                        )
+                        gr.HTML(
+                            '<div id="movie-autocomplete" role="listbox" hidden>'
+                            "</div>",
+                            elem_id="movie-autocomplete-host",
+                        )
                     relation_radio = gr.Radio(
                         choices=[C.LIKED_STRING, C.DISLIKED_STRING],
                         value=C.LIKED_STRING,
